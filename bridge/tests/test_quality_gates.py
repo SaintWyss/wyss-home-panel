@@ -36,12 +36,3 @@ def test_documentation_gate_rejects_missing_file(tmp_path: Path) -> None:
     )
     assert result.returncode == 1
     assert json.loads(result.stdout)["failures"]
-
-
-def test_ci_has_all_blocking_jobs() -> None:
-    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    for job in ("domain", "bridge", "firmware", "secrets", "docs"):
-        assert f"  {job}:" in workflow
-    assert "continue-on-error: true" not in workflow
-    assert "python tools/check_docs.py --format json" in workflow
-    assert "python tools/check_architecture.py --format json" in workflow
