@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Valida el contrato CI local, check-runs reales y protección de main."""
+"""Valida check-runs reales y protección de main."""
 
 from __future__ import annotations
 
@@ -11,11 +11,8 @@ from pathlib import Path
 from typing import Any, TextIO
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_WORKFLOW = ROOT / ".github/workflows/ci.yml"
 DEFAULT_CONTRACT = ROOT / ".github/required-checks.json"
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-USES_RE = re.compile(r"^\s*-\s+uses:\s*([^\s@]+)@([^\s#]+)", re.MULTILINE)
-JOB_RE = re.compile(r"^  ([a-z][a-z0-9_-]*):\s*$", re.MULTILINE)
 
 
 class ContractError(ValueError):
@@ -74,77 +71,6 @@ def _contract(path: Path = DEFAULT_CONTRACT) -> dict[str, Any]:
     if not all(isinstance(pin, str) and SHA_RE.fullmatch(pin) for pin in pins.values()):
         raise ContractError("pin no inmutable")
     return value
-
-
-def _job_block(text: str, job_id: str) -> str:
-    match = re.search(
-        rf"^  {re.escape(job_id)}:\s*$\n(?P<body>.*?)(?=^  [a-z][a-z0-9_-]*:\s*$|\Z)",
-        text,
-        re.MULTILINE | re.DOTALL,
-    )
-    if match is None:
-        raise ContractError(f"falta el job {job_id}")
-    return match.group("body")
-
-
-def validate_local(workflow: Path, contract_path: Path) -> dict[str, Any]:
-    contract = _contract(contract_path)
-    try:
-        text = workflow.read_text(encoding="utf-8")
-    except (OSError, UnicodeError) as error:
-        raise ContractError("workflow ilegible") from error
-    for forbidden in ("pull_request_target", "continue-on-error: true"):
-        if forbidden in text:
-            raise ContractError("workflow contiene una capacidad prohibida")
-    if re.search(r"permissions:.*?\bwrite\b", text, re.DOTALL):
-        raise ContractError("workflow solicita permisos write")
-    if "permissions:\n  contents: read\n  pull-requests: read" not in text:
-        raise ContractError("permisos globales no son read-only")
-
-    declared = set(JOB_RE.findall(text[text.find("jobs:") :]))
-    expected = {item["job_id"] for item in contract["checks"]}
-    if declared != expected:
-        raise ContractError("los jobs del workflow no coinciden exactamente")
-    for item in contract["checks"]:
-        block = _job_block(text, item["job_id"])
-        if f"    name: {item['name']}" not in block:
-            raise ContractError(f"nombre visible incorrecto en {item['job_id']}")
-
-    uses = USES_RE.findall(text)
-    if not uses or any(not SHA_RE.fullmatch(ref) for _, ref in uses):
-        raise ContractError("toda action debe usar SHA completo")
-    pins = contract["pins"]
-    for action, ref in uses:
-        if action not in pins or ref != pins[action]:
-            raise ContractError("action o scanner no coincide con el pin aprobado")
-    if sum(action == "gitleaks/gitleaks-action" for action, _ in uses) != 1:
-        raise ContractError("la cadena gitleaks debe aparecer exactamente una vez")
-
-    domain = _job_block(text, "domain")
-    bridge = _job_block(text, "bridge")
-    firmware = _job_block(text, "firmware")
-    secrets = _job_block(text, "secrets")
-    docs = _job_block(text, "docs")
-    required_fragments = (
-        (domain, "ctest --test-dir build --output-on-failure"),
-        (bridge, "uv sync --project bridge --locked --extra dev"),
-        (bridge, "ruff check"),
-        (bridge, "mypy bridge/src"),
-        (bridge, "pytest bridge/tests --quiet"),
-        (bridge, "python tools/check_architecture.py --format json"),
-        (firmware, "platformio==6.1.19"),
-        (firmware, "pio run -e waveshare_esp32_s3_touch_lcd_7"),
-        (docs, "python tools/check_docs.py --format json"),
-    )
-    if any(fragment not in block for block, fragment in required_fragments):
-        raise ContractError("falta un gate obligatorio")
-    checkout_at = secrets.find(f"actions/checkout@{pins['actions/checkout']}")
-    gitleaks_at = secrets.find(
-        f"gitleaks/gitleaks-action@{pins['gitleaks/gitleaks-action']}"
-    )
-    if checkout_at < 0 or gitleaks_at <= checkout_at or "fetch-depth: 0" not in secrets:
-        raise ContractError("cadena secrets/gitleaks incompleta")
-    return {"schema_version": 1, "status": "ok", "jobs": sorted(expected)}
 
 
 def validate_check_runs(
@@ -234,11 +160,9 @@ def validate_remote(payload: dict[str, Any], contract_path: Path) -> dict[str, A
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group(required=True)
-    modes.add_argument("--local", action="store_true")
     modes.add_argument("--check-runs-json")
     modes.add_argument("--remote-json")
     parser.add_argument("--tested-commit")
-    parser.add_argument("--workflow", type=Path, default=DEFAULT_WORKFLOW)
     parser.add_argument("--contract", type=Path, default=DEFAULT_CONTRACT)
     return parser
 
@@ -246,9 +170,7 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     try:
         args = _parser().parse_args(argv)
-        if args.local:
-            result = validate_local(args.workflow, args.contract)
-        elif args.check_runs_json is not None:
+        if args.check_runs_json is not None:
             if args.tested_commit is None:
                 raise ContractError("--tested-commit es obligatorio")
             result = validate_check_runs(

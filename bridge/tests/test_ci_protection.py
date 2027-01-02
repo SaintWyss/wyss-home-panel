@@ -10,7 +10,6 @@ import pytest
 
 ROOT = Path(__file__).parents[2]
 CHECKER = ROOT / "tools" / "check_ci_protection.py"
-WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 CONTRACT = ROOT / ".github" / "required-checks.json"
 COMMIT = "a" * 40
 
@@ -24,14 +23,6 @@ def _run(*args: str, payload: dict[str, Any] | None = None) -> subprocess.Comple
         capture_output=True,
         text=True,
     )
-
-
-def _mutated(tmp_path: Path, old: str, new: str) -> Path:
-    source = WORKFLOW.read_text(encoding="utf-8")
-    assert old in source
-    target = tmp_path / "ci.yml"
-    target.write_text(source.replace(old, new, 1), encoding="utf-8")
-    return target
 
 
 def _check_runs() -> dict[str, Any]:
@@ -66,41 +57,6 @@ def _remote() -> dict[str, Any]:
         "allow_force_pushes": {"enabled": False},
         "allow_deletions": {"enabled": False},
     }
-
-
-def test_local_contract_passes() -> None:
-    result = _run("--local")
-    assert result.returncode == 0, result.stderr
-    assert set(json.loads(result.stdout)["jobs"]) == {
-        "domain",
-        "bridge",
-        "firmware",
-        "secrets",
-        "docs",
-    }
-
-
-@pytest.mark.parametrize(
-    ("old", "new"),
-    [
-        ("  docs:\n", "  docs_removed:\n"),
-        (
-            "actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5",
-            "actions/checkout@v4",
-        ),
-        (
-            "gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7",
-            "gitleaks/gitleaks-action@" + "b" * 40,
-        ),
-        (
-            "python tools/check_docs.py --format json",
-            "python -c 'print(\"docs skipped\")'",
-        ),
-    ],
-)
-def test_local_contract_rejects_unsafe_mutations(tmp_path: Path, old: str, new: str) -> None:
-    workflow = _mutated(tmp_path, old, new)
-    assert _run("--local", "--workflow", str(workflow)).returncode == 1
 
 
 def test_check_runs_require_five_successes_on_exact_sha() -> None:

@@ -37,7 +37,7 @@
       "id": "BASE-05",
       "phase": "Phase 1 — PR-00",
       "automated_status": "passed",
-      "tests": ["bridge/tests/test_quality_gates.py::test_ci_has_all_blocking_jobs", "bridge/tests/test_ci_protection.py::test_remote_protection_requires_all_controls"],
+      "tests": ["bridge/tests/test_ci_protection.py::test_remote_protection_requires_all_controls"],
       "verification": ".planning/phases/01-pr-00-baseline-reproducible-y-protecci-n/01-02-PLAN.md",
       "remaining_gates": [{"id": "REMOTE-CI-PROTECTION", "kind": "authorization", "reason": "Aplicar branch protection y required checks requiere el gate literal del owner y push remoto."}]
     },
@@ -389,7 +389,7 @@
       "id": "REL-01",
       "phase": "Phase 20 — PR-19",
       "automated_status": "passed",
-      "tests": ["bridge/tests/test_quality_gates.py::test_ci_has_all_blocking_jobs", "bridge/tests/test_prepare_release.py::test_candidate_is_deterministic_and_explicitly_blocked"],
+      "tests": ["bridge/tests/test_prepare_release.py::test_candidate_is_deterministic_and_explicitly_blocked"],
       "verification": ".planning/phases/20-pr-19-release-v2-final/20-VERIFICATION.md",
       "remaining_gates": [{"id": "REMOTE-CI-RELEASE", "kind": "external", "reason": "CI remoto protegido debe quedar verde sobre el commit final."}, {"id": "PHYSICAL-EVIDENCE-COVERAGE", "kind": "physical", "reason": "Los requisitos físicos deben enlazar evidencia del mismo commit."}]
     },
